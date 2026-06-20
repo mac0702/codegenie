@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# NOTE: "codegenie" may be taken on PyPI. If `twine upload` reports the name is
+# in use, change this to a unique name (e.g. "codegenie-agent" or "codegenie-cli")
+# — the console command below stays `codegenie` regardless of the package name.
+name = "codegenie-agent"
+version = "0.1.1"
+description = "Code Genie — a terminal coding agent (read, edit, and run your project from the CLI)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Code Genie" }]
+keywords = ["cli", "coding-agent", "llm", "groq", "openrouter", "developer-tools"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+]
+dependencies = [
+    "httpx>=0.27,<0.28",
+    "packaging>=24.0",
+    "pydantic>=2.0,<3.0",
+    "rich>=13.7",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# Extras only needed to run the legacy web diagnostic app (FastAPI server).
+web = [
+    "fastapi>=0.115,<0.116",
+    "uvicorn[standard]>=0.30,<0.31",
+    "python-multipart>=0.0.9",
+]
+# Tooling for building and publishing the package.
+dev = [
+    "build>=1.2",
+    "twine>=5.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/your-username/codegenie"
+Repository = "https://github.com/your-username/codegenie"
+
+[project.scripts]
+# After install, users run `codegenie` in any project directory.
+codegenie = "codegenie.cli:main"
+
+[tool.setuptools]
+# Standard package layout: the importable code lives in the codegenie/ package.
+packages = ["codegenie"]
+
+[tool.setuptools.package-data]
+# Ship the known-issues rule database inside the wheel.
+codegenie = ["data/*.json"]

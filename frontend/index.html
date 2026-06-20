@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Code Genie</title>
+<style>
+  :root { --teal:#028090; --mint:#02C39A; --navy:#0B2545; --ink:#1E293B; --muted:#64748B; --bg:#F4FAFA; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Calibri, Arial, sans-serif; background: var(--bg); margin:0; color: var(--ink); }
+  header { background: var(--navy); color:white; padding: 24px 32px; }
+  header h1 { margin:0; font-size: 22px; letter-spacing: 1px; }
+  header p { margin: 4px 0 0; color: #B9D4DA; font-size: 13px; }
+  main { max-width: 820px; margin: 32px auto; padding: 0 20px; }
+  .card { background: white; border-radius: 10px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+  label { display:block; font-size: 13px; font-weight: 600; margin-bottom: 6px; margin-top: 14px; }
+  input[type=file] { display:block; width:100%; padding: 8px; border: 1px solid #E2E8F0; border-radius: 6px; }
+  button { background: var(--teal); color:white; border:none; padding: 12px 22px; border-radius: 6px; font-size: 14px; font-weight:600; cursor:pointer; margin-top: 18px; }
+  button:hover { background: #016b76; }
+  button:disabled { background: #9CC; cursor: not-allowed; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .wish { border-left: none; background: #F0F9FB; border-radius: 8px; padding: 16px 18px; margin-top: 14px; }
+  .wish h3 { margin: 0 0 6px; font-size: 15px; color: var(--navy); }
+  .confidence { display:inline-block; font-size: 12px; font-weight:700; color: var(--teal); }
+  .fix code { display:block; background: #11202B; color: #DCEFEF; padding: 10px; border-radius: 6px; font-size: 12.5px; margin-top: 6px; white-space: pre-wrap; }
+  .tip { font-size: 12.5px; color: var(--muted); margin-top: 8px; font-style: italic; }
+  .source-tag { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: white; background: var(--muted); padding: 2px 8px; border-radius: 10px; margin-left: 8px; }
+  .source-tag.rule_engine { background: var(--mint); }
+  .source-tag.llm { background: #8B5CF6; }
+  .error-box { background: #FEF2F2; color: #991B1B; padding: 12px 16px; border-radius: 6px; font-size: 13px; margin-top: 10px; }
+  pre.output { background: #11202B; color: #DCEFEF; padding: 12px; border-radius: 6px; font-size: 11.5px; max-height: 240px; overflow:auto; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧞 CODE GENIE</h1>
+  <p>Your 3 wishes for every bug — diagnosed for free, verified in a sandbox.</p>
+</header>
+<main>
+  <div class="card">
+    <h2>Upload your broken project</h2>
+    <label>Project ZIP (required)</label>
+    <input type="file" id="zipInput" accept=".zip" />
+    <label>Error log (.log/.txt, optional but recommended)</label>
+    <input type="file" id="logInput" accept=".log,.txt" />
+    <label>Screenshot (optional)</label>
+    <input type="file" id="shotInput" accept=".png,.jpg,.jpeg" />
+    <button id="uploadBtn">Upload & Analyze</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div id="results"></div>
+
+  <div class="card" id="verifyCard" style="display:none;">
+    <h2>Wish 3 — Verify</h2>
+    <p style="font-size:13px;color:var(--muted)">Runs your project's install/build step inside an isolated, network-disabled Docker container. Requires Docker on the server host.</p>
+    <button id="verifyBtn">Run Sandbox Verification</button>
+    <div id="verifyResult"></div>
+  </div>
+</main>
+
+<script>
+const API = ""; // same-origin
+let sessionId = null;
+
+const statusEl = document.getElementById("status");
+const resultsEl = document.getElementById("results");
+const verifyCard = document.getElementById("verifyCard");
+const verifyResultEl = document.getElementById("verifyResult");
+
+document.getElementById("uploadBtn").onclick = async () => {
+  const zip = document.getElementById("zipInput").files[0];
+  if (!zip) { statusEl.textContent = "Please choose a ZIP file."; return; }
+
+  const form = new FormData();
+  form.append("project_zip", zip);
+  const log = document.getElementById("logInput").files[0];
+  const shot = document.getElementById("shotInput").files[0];
+  if (log) form.append("error_log", log);
+  if (shot) form.append("screenshot", shot);
+
+  statusEl.textContent = "Uploading...";
+  resultsEl.innerHTML = "";
+  verifyCard.style.display = "none";
+
+  try {
+    const upRes = await fetch(`${API}/api/upload`, { method: "POST", body: form });
+    const upData = await upRes.json();
+    if (!upRes.ok) throw new Error(upData.detail || "Upload failed");
+    sessionId = upData.session_id;
+
+    statusEl.textContent = "Analyzing project (rule engine first, no cost)...";
+    const anRes = await fetch(`${API}/api/analyze/${sessionId}`, { method: "POST" });
+    const anData = await anRes.json();
+    if (!anRes.ok) throw new Error(anData.detail || "Analysis failed");
+
+    statusEl.textContent = `Done. Tech stack: ${anData.project_map.tech_stack.join(", ")}`;
+    renderResults(anData);
+    verifyCard.style.display = "block";
+  } catch (err) {
+    statusEl.innerHTML = `<div class="error-box">${err.message}</div>`;
+  }
+};
+
+document.getElementById("verifyBtn").onclick = async () => {
+  if (!sessionId) return;
+  verifyResultEl.innerHTML = `<p class="status">Running sandboxed build (no network access, resource-capped)...</p>`;
+  try {
+    const res = await fetch(`${API}/api/verify/${sessionId}`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Verification failed");
+
+    const badge = data.build_success
+      ? `<span style="color:#02C39A;font-weight:700;">✓ Build passed</span>`
+      : `<span style="color:#D43F3F;font-weight:700;">✗ Build failed</span>`;
+
+    verifyResultEl.innerHTML = `
+      <p>${badge} — ${data.duration_seconds}s</p>
+      ${data.notes ? `<p class="status">${data.notes}</p>` : ""}
+      ${data.output_tail ? `<pre class="output">${escapeHtml(data.output_tail)}</pre>` : ""}
+    `;
+  } catch (err) {
+    verifyResultEl.innerHTML = `<div class="error-box">${err.message}</div>`;
+  }
+};
+
+function renderResults(data) {
+  if (data.no_errors_detected) {
+    resultsEl.innerHTML = `<div class="card"><p>No errors detected — this looks like a healthy project. No diagnosis needed.</p></div>`;
+    return;
+  }
+  let html = `<div class="card"><h2>🧞 Your Wishes</h2>`;
+  data.diagnoses.forEach((w, i) => {
+    html += `
+      <div class="wish">
+        <h3>Wish ${i+1}${w.affected_component ? " — " + escapeHtml(w.affected_component) : ""}
+          <span class="source-tag ${w.source}">${w.source.replace("_"," ")}</span>
+        </h3>
+        <p>${escapeHtml(w.root_cause)} <span class="confidence">(${w.confidence}% confidence)</span></p>
+        ${w.fix_commands.length ? `<div class="fix"><strong>Fix:</strong><code>${w.fix_commands.map(escapeHtml).join("\\n")}</code></div>` : ""}
+        ${w.prevention_tip ? `<div class="tip">💡 ${escapeHtml(w.prevention_tip)}</div>` : ""}
+      </div>`;
+  });
+  html += `</div>`;
+  resultsEl.innerHTML = html;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+</script>
+</body>
+</html>

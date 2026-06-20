@@ -1,0 +1,186 @@
+[
+  {
+    "id": "KI001",
+    "name": "next-auth v5 beta incompatible with Next.js 15+",
+    "tech": "node",
+    "log_patterns": [
+      "Module not found.*next-auth",
+      "next-auth.*is not compatible",
+      "Cannot find module 'next-auth/react'"
+    ],
+    "dependency_check": {"package": "next-auth", "version_range": ">=5.0.0-beta.0,<5.1.0", "with": "next", "with_range": ">=16.0.0"},
+    "confidence": 92,
+    "root_cause": "next-auth v5 beta is not compatible with the installed Next.js version. This is a known, well-documented breaking change.",
+    "fix_commands": [
+      "npm uninstall next-auth",
+      "npm install next-auth@beta --save-exact",
+      "# OR downgrade Next.js instead:",
+      "npm install next@15.4.2"
+    ],
+    "prevention_tip": "Pin exact versions for auth libraries during major framework upgrades, and check the next-auth migration guide before upgrading Next.js."
+  },
+  {
+    "id": "KI002",
+    "name": "Missing environment variable at runtime",
+    "tech": "any",
+    "log_patterns": [
+      "undefined is not.*process\\.env",
+      "process\\.env\\.[A-Z_]+ is undefined",
+      "Error: Missing required environment variable",
+      "ReferenceError:.*environment variable"
+    ],
+    "confidence": 88,
+    "root_cause": "One or more required environment variables are missing from the deployment environment (not just .env.local).",
+    "fix_commands": [
+      "# Compare your .env.example against the deployed environment",
+      "vercel env ls   # or your platform's equivalent",
+      "# Add the missing variable(s), then redeploy"
+    ],
+    "prevention_tip": "Keep a .env.example file in version control and validate required env vars at app startup (fail fast) instead of letting them fail deep in a request handler."
+  },
+  {
+    "id": "KI003",
+    "name": "Node version mismatch between local and deployment",
+    "tech": "node",
+    "log_patterns": [
+      "engine \"node\" is incompatible",
+      "The engine \"node\" is incompatible with this module",
+      "SyntaxError: Unexpected token '\\?\\.'\\s*"
+    ],
+    "confidence": 85,
+    "root_cause": "The deployment platform is using a different Node.js version than your local environment, causing syntax or API incompatibilities.",
+    "fix_commands": [
+      "# Add an explicit engines field to package.json:",
+      "\"engines\": { \"node\": \"20.x\" }",
+      "# And/or add a .nvmrc file:",
+      "echo '20' > .nvmrc"
+    ],
+    "prevention_tip": "Always pin your Node version explicitly in package.json and CI config — never rely on platform defaults."
+  },
+  {
+    "id": "KI004",
+    "name": "CORS misconfiguration between frontend and backend",
+    "tech": "any",
+    "log_patterns": [
+      "has been blocked by CORS policy",
+      "No 'Access-Control-Allow-Origin' header",
+      "CORS error"
+    ],
+    "confidence": 90,
+    "root_cause": "The backend API is not sending the correct CORS headers for the frontend's origin.",
+    "fix_commands": [
+      "# FastAPI example:",
+      "from fastapi.middleware.cors import CORSMiddleware",
+      "app.add_middleware(CORSMiddleware, allow_origins=['https://your-frontend.com'], allow_methods=['*'], allow_headers=['*'])"
+    ],
+    "prevention_tip": "Never use allow_origins=['*'] in production with credentials enabled — list explicit allowed origins."
+  },
+  {
+    "id": "KI005",
+    "name": "Docker build fails: missing build dependencies",
+    "tech": "docker",
+    "log_patterns": [
+      "gyp ERR! build error",
+      "error: Microsoft Visual C\\+\\+",
+      "fatal error: Python\\.h: No such file",
+      "/bin/sh.*not found"
+    ],
+    "confidence": 80,
+    "root_cause": "The Docker base image is missing build tools required by a native dependency (commonly node-gyp or a Python C extension).",
+    "fix_commands": [
+      "# Alpine images often need explicit build tools, e.g.:",
+      "RUN apk add --no-cache python3 make g++",
+      "# Or switch to a non-alpine base image (node:20-slim instead of node:20-alpine)"
+    ],
+    "prevention_tip": "Avoid alpine base images for projects with native dependencies unless you explicitly install build tooling."
+  },
+  {
+    "id": "KI006",
+    "name": "Vercel deployment fails: wrong build command or output directory",
+    "tech": "node",
+    "log_patterns": [
+      "No Output Directory named \"public\" found",
+      "Build Failed.*Command \"npm run build\" exited with",
+      "Error: No Next.js version detected"
+    ],
+    "confidence": 83,
+    "root_cause": "Vercel's auto-detected build settings don't match your actual project configuration.",
+    "fix_commands": [
+      "# In vercel.json, explicitly set:",
+      "{ \"buildCommand\": \"npm run build\", \"outputDirectory\": \".next\" }",
+      "# Confirm 'next' is listed as a direct dependency in package.json, not just devDependencies"
+    ],
+    "prevention_tip": "Always test `npm run build` locally before pushing — most Vercel build failures reproduce locally."
+  },
+  {
+    "id": "KI007",
+    "name": "Database connection failure due to missing/incorrect connection string",
+    "tech": "any",
+    "log_patterns": [
+      "ECONNREFUSED",
+      "could not connect to server",
+      "getaddrinfo ENOTFOUND",
+      "Connection terminated unexpectedly"
+    ],
+    "confidence": 78,
+    "root_cause": "The application cannot reach the database — usually a missing/incorrect DATABASE_URL, or the DB isn't accepting external connections.",
+    "fix_commands": [
+      "# Verify the connection string is set in the deployed environment (not just locally)",
+      "# If using a managed DB (Supabase/Neon/RDS), confirm IP allowlisting / SSL mode requirements",
+      "psql \"$DATABASE_URL\" -c 'select 1;'   # quick connectivity test"
+    ],
+    "prevention_tip": "Add a startup health check that fails loudly and immediately if the DB is unreachable, rather than failing on first request."
+  },
+  {
+    "id": "KI008",
+    "name": "Python dependency version conflict",
+    "tech": "python",
+    "log_patterns": [
+      "ERROR: pip's dependency resolver",
+      "ContextualVersionConflict",
+      "ImportError: cannot import name"
+    ],
+    "confidence": 75,
+    "root_cause": "Two or more packages in requirements.txt require incompatible versions of a shared dependency.",
+    "fix_commands": [
+      "pip install pip-tools",
+      "pip-compile requirements.in   # regenerates a conflict-free requirements.txt",
+      "pip install -r requirements.txt"
+    ],
+    "prevention_tip": "Use pip-tools or poetry to lock dependencies instead of hand-editing requirements.txt versions."
+  },
+  {
+    "id": "KI009",
+    "name": "Module not found: case-sensitivity issue (Linux deploy, macOS/Windows dev)",
+    "tech": "node",
+    "log_patterns": [
+      "Module not found: Can't resolve '\\./[A-Za-z]+'",
+      "Cannot find module './[A-Za-z]+'"
+    ],
+    "confidence": 70,
+    "root_cause": "An import path's casing doesn't exactly match the actual filename. This works on case-insensitive filesystems (macOS/Windows) but fails on Linux (most deploy targets).",
+    "fix_commands": [
+      "# Check exact filename casing matches the import statement exactly",
+      "git mv Component.tsx component.tsx   # example fix if casing mismatched"
+    ],
+    "prevention_tip": "Enable a linter rule (eslint-plugin-import) to catch case-sensitivity issues locally before they reach deployment."
+  },
+  {
+    "id": "KI010",
+    "name": "Out of memory during build",
+    "tech": "node",
+    "log_patterns": [
+      "FATAL ERROR.*Allocation failed - JavaScript heap out of memory",
+      "Killed",
+      "exit code 137"
+    ],
+    "confidence": 82,
+    "root_cause": "The build process exceeded available memory, common on free-tier CI/CD runners with large dependency trees or source maps enabled.",
+    "fix_commands": [
+      "# Increase Node's memory limit for the build step:",
+      "NODE_OPTIONS=--max-old-space-size=4096 npm run build",
+      "# Or disable source maps in production build if not needed"
+    ],
+    "prevention_tip": "Profile your build memory usage locally with --max-old-space-size before assuming the CI runner is at fault."
+  }
+]
